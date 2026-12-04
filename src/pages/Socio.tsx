@@ -15,7 +15,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import { PseudoQR } from "@/components/PseudoQR";
+import { Logo } from "@/components/Logo";
 import { Page, tile } from "@/components/Page";
 import { INSTITUTION, SOCIO } from "@/lib/demo";
 import { useSession } from "@/lib/session";
@@ -159,12 +159,10 @@ function BonoTicket({ bono }: { bono: string }) {
         <div className="relative hidden w-40 shrink-0 flex-col items-center justify-center gap-3 border-l-2 border-dashed border-white/15 p-5 sm:flex">
           <span className="absolute -left-[11px] -top-3 h-6 w-5 rounded-full bg-ivory-100" />
           <span className="absolute -bottom-3 -left-[11px] h-6 w-5 rounded-full bg-ivory-100" />
-          <div className="rounded-xl bg-white p-2">
-            <PseudoQR seed={bono} />
-          </div>
+          <Logo size={88} />
           <div className="text-center">
-            <div className="text-[10px] uppercase tracking-wider text-white/50">Bono</div>
-            <div className="font-display text-sm font-bold">Verificado</div>
+            <div className="text-[10px] uppercase tracking-wider text-white/50">Emitido por</div>
+            <div className="font-display text-sm font-bold leading-tight">Centro Retirados GN</div>
           </div>
         </div>
       </motion.div>
