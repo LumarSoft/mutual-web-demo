@@ -1,35 +1,27 @@
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import confetti from "canvas-confetti";
 import clsx from "clsx";
-import { toast } from "sonner";
 import {
   BadgeCheck,
-  BellRing,
-  CalendarClock,
   Check,
   CircleHelp,
   Gift,
   Instagram,
-  LoaderCircle,
   MessageCircle,
   PartyPopper,
   RefreshCw,
-  Smartphone,
   Trophy,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PseudoQR } from "@/components/PseudoQR";
-import { Countdown } from "@/components/Countdown";
 import { Page, tile } from "@/components/Page";
-import { INSTITUTION, SOCIO, nextDrawDate } from "@/lib/demo";
+import { INSTITUTION, SOCIO } from "@/lib/demo";
 import { useSession } from "@/lib/session";
 
 export default function SocioPage() {
   const { session } = useSession();
-  const drawDate = useMemo(() => nextDrawDate(), []);
-
   if (!session || session.role !== "socio") return <Navigate to="/" replace />;
 
   const bono = session.bono.replace(/\D/g, "").padStart(6, "0").slice(-6) || SOCIO.bono;
@@ -67,17 +59,10 @@ export default function SocioPage() {
           <motion.div className="lg:col-span-5" variants={tile} initial="hidden" animate="show" custom={2}>
             <CuotasCard />
           </motion.div>
-          <motion.div className="lg:col-span-4" variants={tile} initial="hidden" animate="show" custom={3}>
-            <SorteoCard drawDate={drawDate} />
-          </motion.div>
-          <motion.div className="lg:col-span-3" variants={tile} initial="hidden" animate="show" custom={4}>
+          <motion.div className="lg:col-span-3" variants={tile} initial="hidden" animate="show" custom={3}>
             <SyncCard />
           </motion.div>
-
-          <motion.div className="lg:col-span-7" variants={tile} initial="hidden" animate="show" custom={5}>
-            <WhatsappCard />
-          </motion.div>
-          <motion.div className="lg:col-span-5" variants={tile} initial="hidden" animate="show" custom={6}>
+          <motion.div className="lg:col-span-4" variants={tile} initial="hidden" animate="show" custom={4}>
             <AyudaCard />
           </motion.div>
         </div>
@@ -178,8 +163,8 @@ function BonoTicket({ bono }: { bono: string }) {
             <PseudoQR seed={bono} />
           </div>
           <div className="text-center">
-            <div className="text-[10px] uppercase tracking-wider text-white/50">Participa</div>
-            <div className="font-display text-sm font-bold">Sorteo N.º 32</div>
+            <div className="text-[10px] uppercase tracking-wider text-white/50">Bono</div>
+            <div className="font-display text-sm font-bold">Verificado</div>
           </div>
         </div>
       </motion.div>
@@ -238,10 +223,7 @@ function PremiosCard() {
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-gold-600 shadow-sm">
                 <Gift className="h-[18px] w-[18px]" />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{p.titulo}</span>
-                <span className="block text-xs text-pine-950/60">{p.sorteo}</span>
-              </span>
+              <span className="min-w-0 flex-1 font-semibold">{p.titulo}</span>
               <Check className="h-4 w-4 shrink-0 text-pine-700" strokeWidth={3} />
             </motion.li>
           ))}
@@ -326,34 +308,6 @@ function Stat({ dot, label, value }: { dot: string; label: string; value: number
   );
 }
 
-function SorteoCard({ drawDate }: { drawDate: Date }) {
-  return (
-    <div className="card flex h-full flex-col p-6 sm:p-7">
-      <div className="flex items-center justify-between">
-        <div className="eyebrow">Próximo sorteo</div>
-        <span className="relative flex h-2.5 w-2.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-        </span>
-      </div>
-      <div className="mt-3 font-display text-2xl font-bold text-pine-950">Sorteo N.º 32</div>
-      <div className="mt-1 text-sm text-ink-500 first-letter:uppercase">
-        {drawDate.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })} · 11 h · Vivo en Instagram
-      </div>
-      <div className="mb-5 mt-5">
-        <Countdown target={drawDate} tone="light" />
-      </div>
-      <button
-        onClick={() => toast.success("Te vamos a avisar 1 hora antes del sorteo")}
-        className="mt-auto flex items-center justify-center gap-2 rounded-2xl bg-ivory-100 py-3 text-sm font-semibold text-pine-800 ring-1 ring-ink-900/5 transition hover:bg-pine-50"
-      >
-        <CalendarClock className="h-4 w-4" />
-        Recordármelo
-      </button>
-    </div>
-  );
-}
-
 function SyncCard() {
   return (
     <div className="card flex h-full flex-col justify-between gap-6 p-6 sm:p-7">
@@ -365,98 +319,6 @@ function SyncCard() {
         <div className="mt-1 font-display text-2xl font-bold text-pine-950">{SOCIO.ultimaActualizacion}</div>
       </div>
       <p className="text-sm leading-relaxed text-ink-500">Tus datos se sincronizan con el padrón oficial cada mes.</p>
-    </div>
-  );
-}
-
-function WhatsappCard() {
-  const [phone, setPhone] = useState("");
-  const [state, setState] = useState<"edit" | "saving" | "saved">("edit");
-
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    if (phone.replace(/\D/g, "").length < 8) {
-      toast.error("El número debe tener al menos 8 dígitos");
-      return;
-    }
-    setState("saving");
-    setTimeout(() => {
-      setState("saved");
-      toast.success("¡Listo! Vas a recibir los resultados por WhatsApp");
-    }, 1000);
-  };
-
-  return (
-    <div className="card relative h-full overflow-hidden p-6 sm:p-7">
-      <div className="grid gap-6 md:grid-cols-[1fr_220px] md:items-center">
-        <div>
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#25D366]/15 text-[#128C7E]">
-            <BellRing className="h-5 w-5" />
-          </span>
-          <h3 className="mt-4 font-display text-2xl font-bold text-pine-950">Resultados en tu WhatsApp</h3>
-          <p className="mt-1 text-sm text-ink-500">Dejanos tu celular y te avisamos apenas termine cada sorteo.</p>
-
-          {state === "saved" ? (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-pine-50 px-4 py-3 ring-1 ring-pine-200"
-            >
-              <span className="flex items-center gap-2.5 font-semibold text-pine-800">
-                <Check className="h-4 w-4" strokeWidth={3} />
-                +54 {phone}
-              </span>
-              <button onClick={() => setState("edit")} className="text-sm font-semibold text-pine-700 underline underline-offset-4">
-                Cambiar
-              </button>
-            </motion.div>
-          ) : (
-            <form onSubmit={save} className="mt-5 flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
-              <label className="flex h-12 flex-auto items-center rounded-2xl bg-ivory-50 ring-1 ring-ink-900/10 focus-within:ring-2 focus-within:ring-pine-500">
-                <span className="flex items-center gap-1.5 border-r border-ink-900/10 px-3 text-sm font-semibold text-ink-500">
-                  <Smartphone className="h-4 w-4" /> +54
-                </span>
-                <input
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  inputMode="tel"
-                  placeholder="341 569 0470"
-                  aria-label="Número de celular"
-                  className="h-full min-w-0 flex-1 bg-transparent px-3 font-semibold outline-none placeholder:font-normal placeholder:text-ink-400"
-                />
-              </label>
-              <button
-                disabled={state === "saving"}
-                className="flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#128C7E] px-5 text-sm font-semibold text-white transition hover:bg-[#0f7a6e]"
-              >
-                {state === "saving" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
-                Activar avisos
-              </button>
-            </form>
-          )}
-        </div>
-
-        {/* message preview */}
-        <div className="hidden rounded-[1.6rem] bg-[#e7ded3] p-3 shadow-inner ring-1 ring-ink-900/5 md:block">
-          <div className="mb-2 flex items-center gap-2 px-1">
-            <img src="/logo.png" alt="" className="h-6 w-6 rounded-full bg-white p-0.5" />
-            <span className="text-[11px] font-bold text-ink-700">Centro Retirados GN</span>
-          </div>
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ delay: 0.9, type: "spring", stiffness: 260, damping: 20 }}
-            className="rounded-2xl rounded-tl-sm bg-white p-3 text-[12px] leading-snug text-ink-700 shadow-sm"
-          >
-            <b>Resultados Sorteo N.º 31</b> 🎉
-            <br />
-            1.º premio: bono <b>048213</b>
-            <br />
-            ¡Felicitaciones a los ganadores!
-            <div className="mt-1 text-right text-[10px] text-ink-400">11:42 ✓✓</div>
-          </motion.div>
-        </div>
-      </div>
     </div>
   );
 }

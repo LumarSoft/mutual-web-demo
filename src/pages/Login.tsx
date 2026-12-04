@@ -1,8 +1,9 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
 import {
   ArrowRight,
+  BadgeCheck,
   Check,
   Eye,
   EyeOff,
@@ -15,29 +16,27 @@ import {
   ShieldCheck,
   Sparkles,
   Ticket,
+  Trophy,
   UserRound,
 } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { Aurora } from "@/components/Aurora";
 import { Logo } from "@/components/Logo";
-import { Countdown } from "@/components/Countdown";
 import { Page } from "@/components/Page";
-import { INSTITUTION, SOCIO, nextDrawDate } from "@/lib/demo";
+import { INSTITUTION, SOCIO } from "@/lib/demo";
 import { useSession } from "@/lib/session";
 
 type Role = "socio" | "admin";
 type Status = "idle" | "loading" | "success";
 
 export default function LoginPage() {
-  const drawDate = useMemo(() => nextDrawDate(), []);
-
   return (
     <Page className="min-h-dvh lg:grid lg:grid-cols-[1.08fr_1fr]">
-      <BrandPanel drawDate={drawDate} />
+      <BrandPanel />
 
       <section className="relative flex min-h-dvh flex-col lg:min-h-0">
-        <MobileHero drawDate={drawDate} />
+        <MobileHero />
         <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
           <LoginForm />
         </div>
@@ -49,7 +48,13 @@ export default function LoginPage() {
 
 /* ------------------------------------------------------------------ */
 
-function BrandPanel({ drawDate }: { drawDate: Date }) {
+const PASOS = [
+  { icon: Ticket, titulo: "Ingresá con tu bono", texto: "Número de bono y documento, nada más." },
+  { icon: BadgeCheck, titulo: "Revisá tus cuotas", texto: "Pagas, pendientes y última actualización." },
+  { icon: Trophy, titulo: "Enterate si ganaste", texto: "Todos tus premios, uno por renglón." },
+];
+
+function BrandPanel() {
   return (
     <aside className="relative hidden overflow-hidden bg-pine-950 text-white lg:flex lg:flex-col">
       <Aurora />
@@ -57,7 +62,7 @@ function BrandPanel({ drawDate }: { drawDate: Date }) {
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white/80 ring-1 ring-white/10 backdrop-blur">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,.2)]" />
-            Portal del socio
+            Padrón actualizado · {SOCIO.ultimaActualizacion}
           </span>
           <span className="text-xs font-medium text-white/40">{INSTITUTION.cuit}</span>
         </div>
@@ -73,7 +78,7 @@ function BrandPanel({ drawDate }: { drawDate: Date }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.15, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           >
-            Tu bono, tus sorteos y tus premios.
+            Tu bono, tus cuotas y tus premios.
             <br />
             <span className="text-shine">En un solo lugar.</span>
           </motion.h1>
@@ -84,54 +89,43 @@ function BrandPanel({ drawDate }: { drawDate: Date }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.25, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           >
-            Consultá el estado de tus cuotas, enterate al instante si saliste sorteado y recibí los resultados por WhatsApp.
+            Consultá el estado de tus cuotas y enterate si saliste ganador en los sorteos, cuando quieras y desde el celular.
           </motion.p>
 
-          <motion.div
-            className="mt-10 max-w-sm rounded-3xl bg-white/[0.06] p-5 ring-1 ring-white/10 backdrop-blur-xl"
+          <motion.ol
+            className="mt-10 max-w-md space-y-2 rounded-3xl bg-white/[0.06] p-3 ring-1 ring-white/10 backdrop-blur-xl"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-300">Próximo sorteo</div>
-                <div className="mt-0.5 text-sm text-white/70">
-                  Sorteo N.º 32 ·{" "}
-                  {drawDate.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })} · 11 h
-                </div>
-              </div>
-              <Sparkles className="h-5 w-5 text-gold-400" />
-            </div>
-            <Countdown target={drawDate} />
-          </motion.div>
+            {PASOS.map(({ icon: Icon, titulo, texto }, i) => (
+              <li key={titulo} className="flex items-center gap-4 rounded-2xl px-3 py-2.5">
+                <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.08] text-gold-300 ring-1 ring-white/10">
+                  <Icon className="h-5 w-5" />
+                  <span className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-gold-400 font-mono text-[10px] font-bold text-pine-950">
+                    {i + 1}
+                  </span>
+                </span>
+                <span className="leading-tight">
+                  <span className="block font-semibold">{titulo}</span>
+                  <span className="block text-sm text-white/55">{texto}</span>
+                </span>
+              </li>
+            ))}
+          </motion.ol>
         </div>
 
-        <div className="flex items-end justify-between gap-8 border-t border-white/10 pt-6">
-          <div className="max-w-md text-xs leading-relaxed text-white/40">
-            {INSTITUTION.legal}
-            <br />
-            {INSTITUTION.igj}
-          </div>
-          <div className="flex shrink-0 gap-6 text-right">
-            {[
-              ["3.482", "socios"],
-              ["148", "premios"],
-              ["31", "sorteos"],
-            ].map(([n, l]) => (
-              <div key={l}>
-                <div className="font-display text-2xl font-bold">{n}</div>
-                <div className="text-[11px] uppercase tracking-wider text-white/45">{l}</div>
-              </div>
-            ))}
-          </div>
+        <div className="border-t border-white/10 pt-6 text-xs leading-relaxed text-white/40">
+          {INSTITUTION.legal}
+          <br />
+          {INSTITUTION.igj}
         </div>
       </div>
     </aside>
   );
 }
 
-function MobileHero({ drawDate }: { drawDate: Date }) {
+function MobileHero() {
   return (
     <div className="relative overflow-hidden rounded-b-[2rem] bg-pine-950 px-5 pb-6 pt-8 text-white lg:hidden">
       <Aurora />
@@ -142,9 +136,9 @@ function MobileHero({ drawDate }: { drawDate: Date }) {
           <div className="text-sm text-white/60">{INSTITUTION.subtitle}</div>
         </div>
       </div>
-      <div className="relative z-10 mt-6">
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-300">Próximo sorteo · N.º 32</div>
-        <Countdown target={drawDate} />
+      <div className="relative z-10 mt-5 inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs font-semibold text-white/80 ring-1 ring-white/10">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+        Padrón actualizado · {SOCIO.ultimaActualizacion}
       </div>
     </div>
   );
@@ -220,7 +214,7 @@ function LoginForm() {
           >
             {role === "socio"
               ? "Consultá el estado de tu bono y si saliste ganador en los sorteos."
-              : "Accedé al panel para actualizar el padrón y enviar resultados."}
+              : "Accedé al panel para cargar el Excel con el padrón del mes."}
           </motion.p>
         </AnimatePresence>
       </div>
@@ -432,7 +426,7 @@ function HelpFooter() {
           </span>
           <span className="leading-tight">
             <span className="block text-sm font-bold text-ink-900">{INSTITUTION.instagram}</span>
-            <span className="block text-xs text-ink-500">Novedades y sorteos en vivo</span>
+            <span className="block text-xs text-ink-500">Novedades del Centro</span>
           </span>
         </a>
       </div>
