@@ -26,7 +26,7 @@ import { Aurora } from "@/components/Aurora";
 import { Logo } from "@/components/Logo";
 import { Page } from "@/components/Page";
 import { INSTITUTION } from "@/lib/institution";
-import { getPadronMes, InvalidCredentialsError, NotFoundError, signInAdmin, signInSocio } from "@/lib/padron";
+import { getPadronMes, InvalidCredentialsError, NotFoundError, signInAdmin, signInSocio } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
 type Role = "socio" | "admin";
@@ -208,7 +208,7 @@ function LoginForm() {
       }
     } catch (error) {
       if (error instanceof NotFoundError) return fail("No encontramos ese bono con ese documento. Revisá los datos.");
-      if (error instanceof InvalidCredentialsError) return fail("Email o contraseña incorrectos");
+      if (error instanceof InvalidCredentialsError) return fail(error.message);
       console.error(error);
       fail("No pudimos conectarnos. Probá de nuevo en unos minutos.");
     }

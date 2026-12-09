@@ -1,9 +1,9 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
 
 // Firebase web config. NEXT_PUBLIC_* values are inlined at build time, so on
-// Vercel they must be set in the project before the build runs.
+// Vercel they must be set in the project before the build runs. The browser only
+// uses Firebase Auth (admin login): Firestore is reached through the API routes.
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -18,10 +18,6 @@ const firebaseConfig = {
 // server, where nothing should talk to Firebase
 function app(): FirebaseApp {
   return getApps().length ? getApp() : initializeApp(firebaseConfig);
-}
-
-export function db(): Firestore {
-  return getFirestore(app());
 }
 
 export function auth(): Auth {

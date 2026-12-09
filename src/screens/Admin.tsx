@@ -8,8 +8,10 @@ import { Check, CloudUpload, FileSpreadsheet, LoaderCircle, Trophy, UserRound, X
 import { AppHeader } from "@/components/AppHeader";
 import { CountUp } from "@/components/CountUp";
 import { Page, tile } from "@/components/Page";
-import { getResumen, readExcel, replacePadron, validateRows, type Admin, type Resumen } from "@/lib/padron";
-import { useRequireRole } from "@/lib/session";
+import { useRouter } from "next/navigation";
+import { ApiError, getResumen, readExcel, SessionExpiredError, uploadPadron } from "@/lib/api";
+import { validateRows, type Admin, type Resumen } from "@/lib/padron";
+import { useRequireRole, useSession } from "@/lib/session";
 
 export default function AdminPage() {
   const session = useRequireRole("admin");
@@ -19,15 +21,25 @@ export default function AdminPage() {
 
 function AdminDashboard({ admin }: { admin: Admin }) {
   const [resumen, setResumen] = useState<Resumen | null>(null);
+  const { signOut } = useSession();
+  const router = useRouter();
+
+  // The Firebase session ended (tab restored, token revoked): back to the login
+  const expired = useCallback(() => {
+    toast.error("Tu sesión de administrador venció. Volvé a ingresar.");
+    signOut();
+    router.replace("/");
+  }, [signOut, router]);
 
   const loadResumen = useCallback(() => {
     getResumen()
       .then(setResumen)
       .catch((error) => {
+        if (error instanceof SessionExpiredError) return expired();
         console.error(error);
         toast.error("No pudimos leer el resumen del padrón");
       });
-  }, []);
+  }, [expired]);
 
   useEffect(loadResumen, [loadResumen]);
 
@@ -49,7 +61,7 @@ function AdminDashboard({ admin }: { admin: Admin }) {
 
         <div className="mt-8 grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
           <motion.div className="lg:col-span-8" variants={tile} initial="hidden" animate="show" custom={0}>
-            <UploadCard onDone={loadResumen} />
+            <UploadCard onDone={loadResumen} onExpired={expired} />
           </motion.div>
           <div className="flex flex-col gap-4 sm:gap-5 lg:col-span-4">
             <motion.div variants={tile} initial="hidden" animate="show" custom={1}>
@@ -69,13 +81,12 @@ function AdminDashboard({ admin }: { admin: Admin }) {
 
 const STEPS = ["Leyendo archivo", "Validando filas", "Actualizando bonos, cuotas y premios", "Padrón actualizado"];
 
-function UploadCard({ onDone }: { onDone: () => void }) {
+function UploadCard({ onDone, onExpired }: { onDone: () => void; onExpired: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [step, setStep] = useState(-1);
   const [filas, setFilas] = useState(0);
-  const [progreso, setProgreso] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const pick = (f?: File | null) => {
@@ -98,7 +109,6 @@ function UploadCard({ onDone }: { onDone: () => void }) {
   const process = async () => {
     if (!file) return;
     setError(null);
-    setProgreso(0);
     try {
       setStep(0);
       const rows = await readExcel(file);
@@ -106,19 +116,18 @@ function UploadCard({ onDone }: { onDone: () => void }) {
       setStep(1);
       validateRows(rows);
       setStep(2);
-      await replacePadron(rows, (done, total) => setProgreso(Math.round((done / total) * 100)));
+      const filas = await uploadPadron(rows);
       setStep(3);
-      toast.success(`Padrón actualizado: ${rows.length.toLocaleString("es-AR")} filas`);
+      toast.success(`Padrón actualizado: ${filas.toLocaleString("es-AR")} filas`);
       onDone();
     } catch (e) {
+      if (e instanceof SessionExpiredError) return onExpired();
       console.error(e);
-      const code = (e as { code?: string }).code;
+      // Excel, validation and API errors are written for the admin; anything else is not
       const message =
-        code === "permission-denied"
-          ? "Tu sesión de administrador venció. Salí y volvé a entrar."
-          : e instanceof Error && !code
-            ? e.message
-            : "No se pudo actualizar el padrón. Probá de nuevo.";
+        e instanceof ApiError || (e instanceof Error && e.constructor === Error)
+          ? e.message
+          : "No se pudo actualizar el padrón. Probá de nuevo.";
       setError(message);
       setStep(-1);
       toast.error(message);
@@ -201,9 +210,7 @@ function UploadCard({ onDone }: { onDone: () => void }) {
                   const s =
                     i === 1 && filas
                       ? `Validando ${filas.toLocaleString("es-AR")} filas`
-                      : i === 2 && step === 2
-                        ? `${label} · ${progreso}%`
-                        : label;
+                      : label;
                   return (
                     <li key={label} className={clsx("flex items-center gap-2.5 text-sm transition", i <= step ? "text-ink-900" : "text-ink-400")}>
                       {i < step || done ? (

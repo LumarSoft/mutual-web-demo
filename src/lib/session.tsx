@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { signOutFirebase, type Admin, type Socio } from "./padron";
+import { signOutFirebase } from "./api";
+import type { Admin, Socio } from "./padron";
 
 // Kept in sessionStorage so a reload keeps the user in, and closing the tab logs out
 export type Session = { role: "socio"; socio: Socio } | { role: "admin"; admin: Admin } | null;
@@ -37,26 +38,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
 
-  const signIn = (s: NonNullable<Session>) => {
+  // Stable callbacks: screens use them as effect dependencies
+  const signIn = useCallback((s: NonNullable<Session>) => {
     setSession(s);
     try {
       sessionStorage.setItem(KEY, JSON.stringify(s));
     } catch {
       /* storage unavailable: keep in memory */
     }
-  };
+  }, []);
 
-  const signOut = () => {
-    if (session?.role === "admin") void signOutFirebase();
+  const signOut = useCallback(() => {
+    // Ends the admin's Firebase session; a no-op for socios
+    void signOutFirebase();
     setSession(null);
     try {
       sessionStorage.removeItem(KEY);
     } catch {
       /* ignore */
     }
-  };
+  }, []);
 
-  return <SessionContext.Provider value={{ session, ready, signIn, signOut }}>{children}</SessionContext.Provider>;
+  const value = useMemo(() => ({ session, ready, signIn, signOut }), [session, ready, signIn, signOut]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
 export function useSession() {
