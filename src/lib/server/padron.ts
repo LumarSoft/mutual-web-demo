@@ -41,10 +41,12 @@ export class Unauthorized extends Error {}
 export async function requireAdmin(req: Request): Promise<Admin> {
   const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new Unauthorized("Missing token");
+  // Outside the try: a missing server configuration is a 500, not a 401
+  const auth = adminAuth();
   let uid: string;
   let email: string | undefined;
   try {
-    ({ uid, email } = await adminAuth().verifyIdToken(token));
+    ({ uid, email } = await auth.verifyIdToken(token));
   } catch {
     throw new Unauthorized("Invalid token");
   }
