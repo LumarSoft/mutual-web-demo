@@ -1,26 +1,56 @@
-import { useRef, useState, type DragEvent } from "react";
-import { Navigate } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { motion } from "framer-motion";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { Check, CloudUpload, FileSpreadsheet, LoaderCircle, Trophy, UserRound, X } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { CountUp } from "@/components/CountUp";
 import { Page, tile } from "@/components/Page";
-import { CARGAS, PADRON } from "@/lib/demo";
-import { useSession } from "@/lib/session";
+import { useRouter } from "next/navigation";
+import { ApiError, getResumen, readExcel, SessionExpiredError, uploadPadron } from "@/lib/api";
+import { validateRows, type Admin, type Resumen } from "@/lib/padron";
+import { useRequireRole, useSession } from "@/lib/session";
 
 export default function AdminPage() {
-  const { session } = useSession();
-  const [actualizado, setActualizado] = useState(PADRON.actualizado);
-  if (!session || session.role !== "admin") return <Navigate to="/" replace />;
+  const session = useRequireRole("admin");
+  if (!session) return null;
+  return <AdminDashboard admin={session.admin} />;
+}
 
+function AdminDashboard({ admin }: { admin: Admin }) {
+  const [resumen, setResumen] = useState<Resumen | null>(null);
+  const { signOut } = useSession();
+  const router = useRouter();
+
+  // The Firebase session ended (tab restored, token revoked): back to the login
+  const expired = useCallback(() => {
+    toast.error("Tu sesión de administrador venció. Volvé a ingresar.");
+    signOut();
+    router.replace("/");
+  }, [signOut, router]);
+
+  const loadResumen = useCallback(() => {
+    getResumen()
+      .then(setResumen)
+      .catch((error) => {
+        if (error instanceof SessionExpiredError) return expired();
+        console.error(error);
+        toast.error("No pudimos leer el resumen del padrón");
+      });
+  }, [expired]);
+
+  useEffect(loadResumen, [loadResumen]);
+
+  const who = admin.name || admin.email;
+  const initials = (admin.name || admin.email).slice(0, 2).toUpperCase();
   const hour = new Date().getHours();
   const greeting = hour < 13 ? "Buen día" : hour < 20 ? "Buenas tardes" : "Buenas noches";
 
   return (
     <Page className="min-h-dvh pb-16">
-      <AppHeader who="Administración" initials="AD" />
+      <AppHeader who={who} initials={initials} />
 
       <main className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 sm:pt-10">
         <div className="eyebrow">Panel de administración</div>
@@ -31,11 +61,11 @@ export default function AdminPage() {
 
         <div className="mt-8 grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
           <motion.div className="lg:col-span-8" variants={tile} initial="hidden" animate="show" custom={0}>
-            <UploadCard onDone={() => setActualizado("hoy, recién")} />
+            <UploadCard onDone={loadResumen} onExpired={expired} />
           </motion.div>
           <div className="flex flex-col gap-4 sm:gap-5 lg:col-span-4">
             <motion.div variants={tile} initial="hidden" animate="show" custom={1}>
-              <PadronCard actualizado={actualizado} />
+              <PadronCard resumen={resumen} />
             </motion.div>
             <motion.div className="flex-1" variants={tile} initial="hidden" animate="show" custom={2}>
               <PasosCard />
@@ -49,14 +79,15 @@ export default function AdminPage() {
 
 /* ------------------------------------------------------------------ */
 
-const STEPS = ["Leyendo archivo", "Validando 3.482 filas", "Actualizando bonos, cuotas y premios", "Padrón actualizado"];
+const STEPS = ["Leyendo archivo", "Validando filas", "Actualizando bonos, cuotas y premios", "Padrón actualizado"];
 
-function UploadCard({ onDone }: { onDone: () => void }) {
+function UploadCard({ onDone, onExpired }: { onDone: () => void; onExpired: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [step, setStep] = useState(-1);
-  const [history, setHistory] = useState(CARGAS);
+  const [filas, setFilas] = useState(0);
+  const [error, setError] = useState<string | null>(null);
 
   const pick = (f?: File | null) => {
     if (!f) return;
@@ -66,6 +97,7 @@ function UploadCard({ onDone }: { onDone: () => void }) {
     }
     setFile(f);
     setStep(-1);
+    setError(null);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -74,20 +106,38 @@ function UploadCard({ onDone }: { onDone: () => void }) {
     pick(e.dataTransfer.files?.[0]);
   };
 
-  // Demo: walks through the steps without reading the file
-  const process = () => {
+  const process = async () => {
     if (!file) return;
-    STEPS.forEach((_, i) => setTimeout(() => setStep(i), 200 + i * 900));
-    setTimeout(() => {
-      toast.success("Padrón actualizado: 3.482 bonos");
+    setError(null);
+    try {
+      setStep(0);
+      const rows = await readExcel(file);
+      setFilas(rows.length);
+      setStep(1);
+      validateRows(rows);
+      setStep(2);
+      const filas = await uploadPadron(rows);
+      setStep(3);
+      toast.success(`Padrón actualizado: ${filas.toLocaleString("es-AR")} filas`);
       onDone();
-      setHistory((h) => [{ archivo: file.name, filas: 3482, fecha: "Recién", estado: "ok" as const }, ...h].slice(0, 4));
-    }, 200 + (STEPS.length - 1) * 900);
+    } catch (e) {
+      if (e instanceof SessionExpiredError) return onExpired();
+      console.error(e);
+      // Excel, validation and API errors are written for the admin; anything else is not
+      const message =
+        e instanceof ApiError || (e instanceof Error && e.constructor === Error)
+          ? e.message
+          : "No se pudo actualizar el padrón. Probá de nuevo.";
+      setError(message);
+      setStep(-1);
+      toast.error(message);
+    }
   };
 
   const reset = () => {
     setFile(null);
     setStep(-1);
+    setError(null);
   };
 
   const busy = step >= 0 && step < STEPS.length - 1;
@@ -156,22 +206,31 @@ function UploadCard({ onDone }: { onDone: () => void }) {
                 />
               </div>
               <ul className="mt-4 space-y-2">
-                {STEPS.map((s, i) => (
-                  <li key={s} className={clsx("flex items-center gap-2.5 text-sm transition", i <= step ? "text-ink-900" : "text-ink-400")}>
-                    {i < step || done ? (
-                      <Check className="h-4 w-4 text-pine-600" strokeWidth={3} />
-                    ) : i === step ? (
-                      <LoaderCircle className="h-4 w-4 animate-spin text-pine-600" />
-                    ) : (
-                      <span className="mx-[5px] h-1.5 w-1.5 rounded-full bg-ink-400/50" />
-                    )}
-                    {s}
-                  </li>
-                ))}
+                {STEPS.map((label, i) => {
+                  const s =
+                    i === 1 && filas
+                      ? `Validando ${filas.toLocaleString("es-AR")} filas`
+                      : label;
+                  return (
+                    <li key={label} className={clsx("flex items-center gap-2.5 text-sm transition", i <= step ? "text-ink-900" : "text-ink-400")}>
+                      {i < step || done ? (
+                        <Check className="h-4 w-4 text-pine-600" strokeWidth={3} />
+                      ) : i === step ? (
+                        <LoaderCircle className="h-4 w-4 animate-spin text-pine-600" />
+                      ) : (
+                        <span className="mx-[5px] h-1.5 w-1.5 rounded-full bg-ink-400/50" />
+                      )}
+                      {s}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
 
+          {error && step < 0 && (
+            <p className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 ring-1 ring-red-100">{error}</p>
+          )}
           {step < 0 && (
             <button onClick={process} className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-pine-900 font-semibold text-white transition hover:bg-pine-800">
               <CloudUpload className="h-4 w-4" /> Procesar y actualizar
@@ -185,32 +244,14 @@ function UploadCard({ onDone }: { onDone: () => void }) {
         </div>
       )}
 
-      <div className="mt-6">
-        <div className="eyebrow mb-2">Últimas cargas</div>
-        <ul className="divide-y divide-ink-900/5">
-          <AnimatePresence initial={false}>
-            {history.map((c) => (
-              <motion.li
-                key={c.archivo + c.fecha}
-                layout
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                className="flex items-center gap-3 py-2.5 text-sm"
-              >
-                <FileSpreadsheet className="h-4 w-4 shrink-0 text-ink-400" />
-                <span className="min-w-0 flex-1 truncate font-medium text-ink-700">{c.archivo}</span>
-                <span className="hidden text-ink-400 sm:inline">{c.filas.toLocaleString("es-AR")} filas</span>
-                <span className="w-24 text-right text-ink-400">{c.fecha}</span>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      </div>
+      <p className="mt-5 text-sm leading-relaxed text-ink-500">
+        El Excel reemplaza todo el padrón: los socios ven los datos nuevos apenas termina la carga.
+      </p>
     </div>
   );
 }
 
-function PadronCard({ actualizado }: { actualizado: string }) {
+function PadronCard({ resumen }: { resumen: Resumen | null }) {
   return (
     <div className="relative overflow-hidden rounded-3xl bg-pine-950 p-6 text-white shadow-lift sm:p-7">
       <div aria-hidden className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-pine-500/40 blur-3xl" />
@@ -218,21 +259,21 @@ function PadronCard({ actualizado }: { actualizado: string }) {
       <div className="relative">
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-300">Padrón vigente</div>
         <div className="mt-3 font-display text-5xl font-bold">
-          <CountUp to={PADRON.bonos} />
+          {resumen ? <CountUp to={resumen.registros} /> : "—"}
         </div>
-        <div className="text-sm text-white/60">bonos cargados</div>
+        <div className="text-sm text-white/60">filas en el padrón</div>
         <div className="mt-6 grid grid-cols-2 gap-3">
           <div className="rounded-2xl bg-white/[0.07] p-3.5 ring-1 ring-white/10">
             <Trophy className="h-4 w-4 text-gold-300" />
             <div className="mt-2 font-display text-2xl font-bold">
-              <CountUp to={PADRON.ganadores} delay={0.2} />
+              {resumen ? <CountUp to={resumen.premios} delay={0.2} /> : "—"}
             </div>
-            <div className="text-xs text-white/55">con premio</div>
+            <div className="text-xs text-white/55">premios</div>
           </div>
           <div className="rounded-2xl bg-white/[0.07] p-3.5 ring-1 ring-white/10">
             <CloudUpload className="h-4 w-4 text-celeste-300" />
-            <div className="mt-2 text-sm font-semibold leading-snug">{actualizado}</div>
-            <div className="text-xs text-white/55">última carga</div>
+            <div className="mt-2 text-sm font-semibold leading-snug">{resumen?.actualizado ?? "—"}</div>
+            <div className="text-xs text-white/55">fecha del padrón</div>
           </div>
         </div>
       </div>

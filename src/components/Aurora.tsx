@@ -1,3 +1,5 @@
+"use client";
+
 // Slow moving color fields used behind the dark green surfaces
 export function Aurora() {
   return (

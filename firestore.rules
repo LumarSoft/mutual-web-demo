@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// Browsers get no access to the data: the socio lookup and every admin action go
+// through the Next.js API routes, which use the Admin SDK (it bypasses these
+// rules). Without this, anyone with the public Firebase web config could
+// download the whole padrón. Firebase Auth still works from the browser.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

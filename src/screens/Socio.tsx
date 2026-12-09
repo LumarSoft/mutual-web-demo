@@ -1,10 +1,12 @@
+"use client";
+
 import { useEffect, type MouseEvent } from "react";
-import { Navigate } from "react-router-dom";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import confetti from "canvas-confetti";
 import clsx from "clsx";
 import {
   BadgeCheck,
+  CalendarClock,
   Check,
   CircleHelp,
   Gift,
@@ -12,55 +14,87 @@ import {
   MessageCircle,
   PartyPopper,
   RefreshCw,
+  Sparkles,
   Trophy,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { Logo } from "@/components/Logo";
 import { Page, tile } from "@/components/Page";
-import { INSTITUTION, SOCIO } from "@/lib/demo";
-import { useSession } from "@/lib/session";
+import { INSTITUTION } from "@/lib/institution";
+import { excelDate, mesAnio, premiosGanados, type Socio } from "@/lib/padron";
+import { useRequireRole } from "@/lib/session";
+
+// "FERNANDEZ RICARDO" -> "Fernandez Ricardo"
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep, c) => sep + c.toUpperCase());
+
+const toInt = (v: string) => {
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
 
 export default function SocioPage() {
-  const { session } = useSession();
-  if (!session || session.role !== "socio") return <Navigate to="/" replace />;
+  const session = useRequireRole("socio");
+  if (!session) return null;
+  return <SocioDashboard socio={session.socio} />;
+}
 
-  const bono = session.bono.replace(/\D/g, "").padStart(6, "0").slice(-6) || SOCIO.bono;
+function SocioDashboard({ socio }: { socio: Socio }) {
+  const titular = titleCase(socio.apellido.trim()) || "Socio";
+  const initials = titular
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+  const premios = premiosGanados(socio);
+  const pagas = toInt(socio.cuopag);
+  const pendientes = toInt(socio.cuopen);
   const today = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <Page className="min-h-dvh pb-16">
-      <AppHeader who={`${SOCIO.nombre} ${SOCIO.apellido}`} initials="RF" />
+      <AppHeader who={titular} initials={initials} />
 
       <main className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 sm:pt-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="eyebrow first-letter:uppercase">{today}</div>
             <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-pine-950 sm:text-5xl">
-              Hola, {SOCIO.nombre}
+              Hola, {titular}
             </h1>
             <p className="mt-2 max-w-xl text-ink-500">
               Este es el estado de tu bono. Si necesitás modificar algún dato, escribinos por WhatsApp.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Chip tone="green" icon={<BadgeCheck className="h-4 w-4" />}>Cuotas al día</Chip>
-            <Chip tone="gold" icon={<Trophy className="h-4 w-4" />}>Ganador × {SOCIO.premios.length}</Chip>
+            {pendientes === 0 ? (
+              <Chip tone="green" icon={<BadgeCheck className="h-4 w-4" />}>Cuotas al día</Chip>
+            ) : (
+              <Chip tone="gold" icon={<CalendarClock className="h-4 w-4" />}>
+                {pendientes} {pendientes === 1 ? "cuota pendiente" : "cuotas pendientes"}
+              </Chip>
+            )}
+            {premios.length > 0 && (
+              <Chip tone="gold" icon={<Trophy className="h-4 w-4" />}>
+                Ganador{premios.length > 1 ? ` × ${premios.length}` : ""}
+              </Chip>
+            )}
           </div>
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
           <motion.div className="lg:col-span-7" variants={tile} initial="hidden" animate="show" custom={0}>
-            <BonoTicket bono={bono} />
+            <BonoTicket socio={socio} titular={titular} pagas={pagas} total={pagas + pendientes} />
           </motion.div>
           <motion.div className="lg:col-span-5" variants={tile} initial="hidden" animate="show" custom={1}>
-            <PremiosCard />
+            <PremiosCard premios={premios} />
           </motion.div>
 
           <motion.div className="lg:col-span-5" variants={tile} initial="hidden" animate="show" custom={2}>
-            <CuotasCard />
+            <CuotasCard pagas={pagas} pendientes={pendientes} />
           </motion.div>
           <motion.div className="lg:col-span-3" variants={tile} initial="hidden" animate="show" custom={3}>
-            <SyncCard />
+            <SyncCard mes={mesAnio(socio.fupdate)} />
           </motion.div>
           <motion.div className="lg:col-span-4" variants={tile} initial="hidden" animate="show" custom={4}>
             <AyudaCard />
@@ -87,7 +121,7 @@ function Chip({ tone, icon, children }: { tone: "green" | "gold"; icon: React.Re
   );
 }
 
-function BonoTicket({ bono }: { bono: string }) {
+function BonoTicket({ socio, titular, pagas, total }: { socio: Socio; titular: string; pagas: number; total: number }) {
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
   const rx = useSpring(useTransform(my, [-0.5, 0.5], [6, -6]), { stiffness: 200, damping: 20 });
@@ -104,7 +138,10 @@ function BonoTicket({ bono }: { bono: string }) {
     my.set(0);
   };
 
-  const docMasked = SOCIO.documento.replace(/^(\d{2})\.(\d{3})/, "$1.•••");
+  // Show only the last three digits of the document: 14.•••.907
+  const digits = socio.documento.replace(/\D/g, "");
+  const docMasked = digits.length > 3 ? `${digits.slice(0, -6) || "•"}.•••.${digits.slice(-3)}` : socio.documento;
+  const year = excelDate(socio.fupdate)?.getFullYear();
 
   return (
     <div className="h-full [perspective:1200px]" onMouseMove={onMove} onMouseLeave={reset}>
@@ -136,22 +173,24 @@ function BonoTicket({ bono }: { bono: string }) {
         <div className="relative flex flex-1 flex-col justify-between p-6 sm:p-8">
           <div className="flex items-center justify-between gap-4">
             <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-300">Bono contribución</span>
-            <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/80 ring-1 ring-white/15">
-              Vigente 2026
-            </span>
+            {year && (
+              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/80 ring-1 ring-white/15">
+                Vigente {year}
+              </span>
+            )}
           </div>
 
           <div className="my-6">
             <div className="text-xs text-white/50">Número de bono</div>
             <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] sm:text-6xl">
-              <span className="text-shine">{bono}</span>
+              <span className="text-shine">{socio.codigo}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <TicketField label="Titular" value={`${SOCIO.apellido}, ${SOCIO.nombre}`} />
+            <TicketField label="Titular" value={titular} />
             <TicketField label="Documento" value={docMasked} mono />
-            <TicketField label="Cuotas" value={`${SOCIO.cuotasPagas} de ${SOCIO.cuotasTotales}`} className="hidden sm:block" />
+            {total > 0 && <TicketField label="Cuotas" value={`${pagas} de ${total}`} className="hidden sm:block" />}
           </div>
         </div>
 
@@ -179,9 +218,12 @@ function TicketField({ label, value, mono, className }: { label: string; value: 
   );
 }
 
-function PremiosCard() {
+function PremiosCard({ premios }: { premios: string[] }) {
+  const winner = premios.length > 0;
+
   useEffect(() => {
-    const key = "mutual-demo-confetti";
+    if (!winner) return;
+    const key = "mutual-confetti";
     try {
       if (sessionStorage.getItem(key)) return;
       sessionStorage.setItem(key, "1");
@@ -194,7 +236,25 @@ function PremiosCard() {
       setTimeout(() => confetti({ particleCount: 60, spread: 100, origin: { x: 0.6, y: 0.3 }, colors, disableForReducedMotion: true }), 250);
     }, 700);
     return () => clearTimeout(t);
-  }, []);
+  }, [winner]);
+
+  if (!winner) {
+    return (
+      <div className="card relative h-full overflow-hidden p-6 sm:p-7">
+        <Trophy aria-hidden className="absolute -bottom-6 -right-4 h-40 w-40 rotate-12 text-pine-950/[0.05]" strokeWidth={1.5} />
+        <div className="relative">
+          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-gold-300/30 text-gold-600">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div className="eyebrow mt-5">Tus premios</div>
+          <h3 className="mt-1 font-display text-[28px] font-bold leading-tight text-pine-950">Todavía no saliste sorteado</h3>
+          <p className="mt-2 text-sm leading-relaxed text-ink-500">
+            Seguís participando en cada sorteo mientras tu bono esté vigente. Si salís ganador, lo vas a ver acá.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full overflow-hidden rounded-3xl bg-gradient-to-br from-gold-300 via-gold-400 to-gold-500 p-6 text-pine-950 shadow-glow sm:p-7">
@@ -207,12 +267,14 @@ function PremiosCard() {
           </span>
           <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-pine-900/70">Tus premios</span>
         </div>
-        <h3 className="mt-4 font-display text-[28px] font-bold leading-tight">¡Saliste ganador {SOCIO.premios.length} veces!</h3>
+        <h3 className="mt-4 font-display text-[28px] font-bold leading-tight">
+          {premios.length === 1 ? "¡Saliste ganador!" : `¡Saliste ganador ${premios.length} veces!`}
+        </h3>
         <p className="mt-1 text-sm text-pine-950/70">Felicitaciones. Coordiná la entrega con la comisión.</p>
         <ul className="mt-5 space-y-2.5">
-          {SOCIO.premios.map((p, i) => (
+          {premios.map((p, i) => (
             <motion.li
-              key={p.titulo}
+              key={i}
               initial={{ opacity: 0, x: 12 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.5 + i * 0.12 }}
@@ -221,7 +283,7 @@ function PremiosCard() {
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-gold-600 shadow-sm">
                 <Gift className="h-[18px] w-[18px]" />
               </span>
-              <span className="min-w-0 flex-1 font-semibold">{p.titulo}</span>
+              <span className="min-w-0 flex-1 font-semibold">{p}</span>
               <Check className="h-4 w-4 shrink-0 text-pine-700" strokeWidth={3} />
             </motion.li>
           ))}
@@ -231,12 +293,11 @@ function PremiosCard() {
   );
 }
 
-function CuotasCard() {
-  const { cuotasPagas: pagas, cuotasTotales: total } = SOCIO;
-  const pendientes = total - pagas;
+function CuotasCard({ pagas, pendientes }: { pagas: number; pendientes: number }) {
+  const total = pagas + pendientes;
+  const ratio = total > 0 ? pagas / total : 0;
   const r = 52;
   const c = 2 * Math.PI * r;
-  const meses = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 
   return (
     <div className="card h-full p-6 sm:p-7">
@@ -255,7 +316,7 @@ function CuotasCard() {
               strokeLinecap="round"
               strokeDasharray={c}
               initial={{ strokeDashoffset: c }}
-              animate={{ strokeDashoffset: c * (1 - pagas / total) }}
+              animate={{ strokeDashoffset: c * (1 - ratio) }}
               transition={{ delay: 0.4, duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
             />
             <defs>
@@ -267,7 +328,7 @@ function CuotasCard() {
           </svg>
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <div className="font-display text-3xl font-bold text-pine-950">{Math.round((pagas / total) * 100)}%</div>
+              <div className="font-display text-3xl font-bold text-pine-950">{Math.round(ratio * 100)}%</div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">pagado</div>
             </div>
           </div>
@@ -277,19 +338,21 @@ function CuotasCard() {
           <Stat dot="bg-ivory-200 ring-1 ring-ink-900/10" label="Cuotas pendientes" value={pendientes} />
         </div>
       </div>
-      <div className="mt-6 grid grid-cols-12 gap-1.5">
-        {meses.map((m, i) => (
-          <div key={i} className="text-center">
-            <motion.div
-              initial={{ scaleY: 0 }}
-              animate={{ scaleY: 1 }}
-              transition={{ delay: 0.5 + i * 0.04 }}
-              className={clsx("h-7 origin-bottom rounded-md", i < pagas ? "bg-pine-600" : "bg-ivory-200 ring-1 ring-inset ring-ink-900/5")}
-            />
-            <div className="mt-1 text-[10px] font-semibold text-ink-400">{m}</div>
-          </div>
-        ))}
-      </div>
+      {total > 0 && total <= 60 && (
+        <div className="mt-6 grid grid-cols-12 gap-1.5">
+          {Array.from({ length: total }, (_, i) => (
+            <div key={i} className="text-center">
+              <motion.div
+                initial={{ scaleY: 0 }}
+                animate={{ scaleY: 1 }}
+                transition={{ delay: 0.5 + Math.min(i, 24) * 0.04 }}
+                className={clsx("h-7 origin-bottom rounded-md", i < pagas ? "bg-pine-600" : "bg-ivory-200 ring-1 ring-inset ring-ink-900/5")}
+              />
+              <div className="mt-1 text-[10px] font-semibold text-ink-400">{i + 1}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -306,7 +369,7 @@ function Stat({ dot, label, value }: { dot: string; label: string; value: number
   );
 }
 
-function SyncCard() {
+function SyncCard({ mes }: { mes: string | null }) {
   return (
     <div className="card flex h-full flex-col justify-between gap-6 p-6 sm:p-7">
       <div>
@@ -314,7 +377,7 @@ function SyncCard() {
           <RefreshCw className="h-5 w-5" />
         </span>
         <div className="eyebrow mt-5">Última actualización</div>
-        <div className="mt-1 font-display text-2xl font-bold text-pine-950">{SOCIO.ultimaActualizacion}</div>
+        <div className="mt-1 font-display text-2xl font-bold text-pine-950">{mes ?? "Sin fecha"}</div>
       </div>
       <p className="text-sm leading-relaxed text-ink-500">Tus datos se sincronizan con el padrón oficial cada mes.</p>
     </div>
