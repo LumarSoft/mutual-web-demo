@@ -1,6 +1,8 @@
-/** @type {import('tailwindcss').Config} */
-export default {
-  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
@@ -23,9 +25,9 @@ export default {
         ink: { 400: "#7b8580", 500: "#5b6660", 700: "#2a332f", 900: "#111a16" },
       },
       fontFamily: {
-        display: ['"Bricolage Grotesque"', "system-ui", "sans-serif"],
-        sans: ["Manrope", "system-ui", "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
+        display: ["var(--font-display)", "system-ui", "sans-serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       boxShadow: {
         soft: "0 1px 2px rgba(17,26,22,.04), 0 8px 24px -8px rgba(17,26,22,.10)",
@@ -54,3 +56,5 @@ export default {
   },
   plugins: [],
 };
+
+export default config;

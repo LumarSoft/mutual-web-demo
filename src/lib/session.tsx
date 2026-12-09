@@ -1,19 +1,22 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+"use client";
 
-// Demo only: nothing is validated or persisted beyond the browser tab
-type Session =
-  | { role: "socio"; bono: string; documento: string }
-  | { role: "admin"; email: string }
-  | null;
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { signOutFirebase, type Admin, type Socio } from "./padron";
+
+// Kept in sessionStorage so a reload keeps the user in, and closing the tab logs out
+export type Session = { role: "socio"; socio: Socio } | { role: "admin"; admin: Admin } | null;
 
 interface Ctx {
   session: Session;
+  // False until the stored session was read in the browser
+  ready: boolean;
   signIn: (s: NonNullable<Session>) => void;
   signOut: () => void;
 }
 
 const SessionContext = createContext<Ctx | null>(null);
-const KEY = "mutual-demo-session";
+const KEY = "mutual-session";
 
 function readStored(): Session {
   try {
@@ -25,7 +28,14 @@ function readStored(): Session {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session>(readStored);
+  const [session, setSession] = useState<Session>(null);
+  const [ready, setReady] = useState(false);
+
+  // Read after mount: the server render has no sessionStorage
+  useEffect(() => {
+    setSession(readStored());
+    setReady(true);
+  }, []);
 
   const signIn = (s: NonNullable<Session>) => {
     setSession(s);
@@ -37,6 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = () => {
+    if (session?.role === "admin") void signOutFirebase();
     setSession(null);
     try {
       sessionStorage.removeItem(KEY);
@@ -45,15 +56,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return (
-    <SessionContext.Provider value={{ session, signIn, signOut }}>
-      {children}
-    </SessionContext.Provider>
-  );
+  return <SessionContext.Provider value={{ session, ready, signIn, signOut }}>{children}</SessionContext.Provider>;
 }
 
 export function useSession() {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error("useSession must be used inside SessionProvider");
   return ctx;
+}
+
+// Session of the given role, or null while loading or when it is missing
+// (then it sends the user back to the login screen)
+export function useRequireRole<R extends "socio" | "admin">(role: R) {
+  const { session, ready } = useSession();
+  const router = useRouter();
+  const ok = session?.role === role;
+
+  useEffect(() => {
+    if (ready && !ok) router.replace("/");
+  }, [ready, ok, router]);
+
+  return ok ? (session as Extract<NonNullable<Session>, { role: R }>) : null;
 }

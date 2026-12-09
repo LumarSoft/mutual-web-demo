@@ -1,13 +1,15 @@
+"use client";
+
 import { LogOut } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/session";
-import { INSTITUTION } from "@/lib/demo";
+import { INSTITUTION } from "@/lib/institution";
 import { Logo } from "./Logo";
 import type { ReactNode } from "react";
 
 export function AppHeader({ who, initials, extra }: { who: string; initials: string; extra?: ReactNode }) {
   const { signOut } = useSession();
-  const navigate = useNavigate();
+  const router = useRouter();
   return (
     <header className="sticky top-0 z-30 border-b border-ink-900/[0.06] bg-ivory-100/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
@@ -27,7 +29,7 @@ export function AppHeader({ who, initials, extra }: { who: string; initials: str
           <button
             onClick={() => {
               signOut();
-              navigate("/");
+              router.replace("/");
             }}
             className="grid h-10 w-10 place-items-center rounded-full bg-white text-ink-500 shadow-soft ring-1 ring-ink-900/5 transition hover:text-red-600 hover:ring-red-200"
             aria-label="Cerrar sesión"

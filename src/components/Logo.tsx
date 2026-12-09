@@ -1,3 +1,5 @@
+"use client";
+
 import clsx from "clsx";
 
 export function Logo({ size = 48, halo = false, className }: { size?: number; halo?: boolean; className?: string }) {

@@ -1,5 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+"use client";
+
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
 import {
   ArrowRight,
@@ -14,7 +16,6 @@ import {
   Mail,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
   Ticket,
   Trophy,
   UserRound,
@@ -24,19 +25,30 @@ import { toast } from "sonner";
 import { Aurora } from "@/components/Aurora";
 import { Logo } from "@/components/Logo";
 import { Page } from "@/components/Page";
-import { INSTITUTION, SOCIO } from "@/lib/demo";
+import { INSTITUTION } from "@/lib/institution";
+import { getPadronMes, InvalidCredentialsError, NotFoundError, signInAdmin, signInSocio } from "@/lib/padron";
 import { useSession } from "@/lib/session";
 
 type Role = "socio" | "admin";
 type Status = "idle" | "loading" | "success";
 
 export default function LoginPage() {
+  const [mes, setMes] = useState<string | null>(null);
+
+  useEffect(() => {
+    getPadronMes()
+      .then(setMes)
+      .catch(() => {
+        /* the badge is optional */
+      });
+  }, []);
+
   return (
     <Page className="min-h-dvh lg:grid lg:grid-cols-[1.08fr_1fr]">
-      <BrandPanel />
+      <BrandPanel mes={mes} />
 
       <section className="relative flex min-h-dvh flex-col lg:min-h-0">
-        <MobileHero />
+        <MobileHero mes={mes} />
         <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
           <LoginForm />
         </div>
@@ -54,16 +66,20 @@ const PASOS = [
   { icon: Trophy, titulo: "Enterate si ganaste", texto: "Todos tus premios, uno por renglón." },
 ];
 
-function BrandPanel() {
+function BrandPanel({ mes }: { mes: string | null }) {
   return (
     <aside className="relative hidden overflow-hidden bg-pine-950 text-white lg:flex lg:flex-col">
       <Aurora />
       <div className="relative z-10 flex flex-1 flex-col justify-between p-10 xl:p-14">
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white/80 ring-1 ring-white/10 backdrop-blur">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,.2)]" />
-            Padrón actualizado · {SOCIO.ultimaActualizacion}
-          </span>
+          {mes ? (
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white/80 ring-1 ring-white/10 backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,.2)]" />
+              Padrón actualizado · {mes}
+            </span>
+          ) : (
+            <span />
+          )}
           <span className="text-xs font-medium text-white/40">{INSTITUTION.cuit}</span>
         </div>
 
@@ -125,7 +141,7 @@ function BrandPanel() {
   );
 }
 
-function MobileHero() {
+function MobileHero({ mes }: { mes: string | null }) {
   return (
     <div className="relative overflow-hidden rounded-b-[2rem] bg-pine-950 px-5 pb-6 pt-8 text-white lg:hidden">
       <Aurora />
@@ -136,10 +152,12 @@ function MobileHero() {
           <div className="text-sm text-white/60">{INSTITUTION.subtitle}</div>
         </div>
       </div>
-      <div className="relative z-10 mt-5 inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs font-semibold text-white/80 ring-1 ring-white/10">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        Padrón actualizado · {SOCIO.ultimaActualizacion}
-      </div>
+      {mes && (
+        <div className="relative z-10 mt-5 inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-xs font-semibold text-white/80 ring-1 ring-white/10">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          Padrón actualizado · {mes}
+        </div>
+      )}
     </div>
   );
 }
@@ -147,7 +165,7 @@ function MobileHero() {
 /* ------------------------------------------------------------------ */
 
 function LoginForm() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const { signIn } = useSession();
   const shake = useAnimationControls();
 
@@ -164,38 +182,36 @@ function LoginForm() {
     setB("");
   };
 
-  const fillExample = () => {
-    if (role === "socio") {
-      setA(SOCIO.bono);
-      setB(SOCIO.documento.replace(/\D/g, ""));
-    } else {
-      setA("admin@centroretiradosgn.org.ar");
-      setB("demo1234");
-    }
+  const fail = (message: string) => {
+    setStatus("idle");
+    shake.start({ x: [0, -10, 10, -6, 6, 0], transition: { duration: 0.4 } });
+    toast.error(message);
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (status !== "idle") return;
-    if (!a.trim() || !b.trim()) {
-      shake.start({ x: [0, -10, 10, -6, 6, 0], transition: { duration: 0.4 } });
-      toast.error("Completá los dos campos para continuar");
-      return;
-    }
-    // Demo: any credentials are accepted after a short fake round-trip
+    if (!a.trim() || !b.trim()) return fail("Completá los dos campos para continuar");
+
     setStatus("loading");
-    setTimeout(() => {
-      setStatus("success");
-      setTimeout(() => {
-        if (role === "socio") {
-          signIn({ role: "socio", bono: a.trim(), documento: b.trim() });
-          navigate("/socio");
-        } else {
-          signIn({ role: "admin", email: a.trim() });
-          navigate("/admin");
-        }
-      }, 650);
-    }, 1100);
+    try {
+      if (role === "socio") {
+        const socio = await signInSocio(a.trim(), b.trim());
+        setStatus("success");
+        signIn({ role: "socio", socio });
+        setTimeout(() => router.push("/socio"), 650);
+      } else {
+        const admin = await signInAdmin(a.trim(), b);
+        setStatus("success");
+        signIn({ role: "admin", admin });
+        setTimeout(() => router.push("/admin"), 650);
+      }
+    } catch (error) {
+      if (error instanceof NotFoundError) return fail("No encontramos ese bono con ese documento. Revisá los datos.");
+      if (error instanceof InvalidCredentialsError) return fail("Email o contraseña incorrectos");
+      console.error(error);
+      fail("No pudimos conectarnos. Probá de nuevo en unos minutos.");
+    }
   };
 
   return (
@@ -332,15 +348,6 @@ function LoginForm() {
         </button>
       </form>
 
-      <div className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-gold-500/40 bg-gold-300/10 px-4 py-3">
-        <div className="flex items-center gap-2 text-[13px] text-ink-700">
-          <Sparkles className="h-4 w-4 shrink-0 text-gold-600" />
-          <span>Demo: se acepta cualquier dato.</span>
-        </div>
-        <button type="button" onClick={fillExample} className="shrink-0 text-[13px] font-semibold text-pine-700 underline decoration-pine-300 underline-offset-4 hover:text-pine-900">
-          Usar ejemplo
-        </button>
-      </div>
     </motion.div>
   );
 }
@@ -431,6 +438,7 @@ function HelpFooter() {
         </a>
       </div>
       <p className="mt-5 text-center text-[11px] text-ink-400 lg:hidden">{INSTITUTION.igj} · {INSTITUTION.cuit}</p>
+      <p className="mt-3 text-center text-[11px] text-ink-400">Versión {process.env.NEXT_PUBLIC_APP_VERSION}</p>
     </footer>
   );
 }
